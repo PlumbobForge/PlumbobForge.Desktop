@@ -554,6 +554,8 @@
                                    "patterns_found":  "Patterns Scanned",
                                    "broken_patterns":  "Broken Patterns",
                                    "scan_patterns":  "Scan Patterns",
+                                   "intro_title":  "Check your patterns",
+                                   "intro_desc":  "Press Scan Patterns to look through your CC for patterns with broken reskey strings, the cause of the 'Materializing Materials' stall in Create-a-Style.",
                                    "fix_all_broken":  "Fix All Broken",
                                    "select_all_broken":  "Select All Broken",
                                    "fix_selected":  "Fix Selected Patterns",

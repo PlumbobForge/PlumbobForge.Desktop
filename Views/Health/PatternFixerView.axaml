@@ -229,8 +229,19 @@
                            HorizontalAlignment="Center"/>
             </StackPanel>
 
+            <!-- Not scanned yet: the scan starts from Scan Patterns in the header -->
+            <Border x:Name="PatternIntro" Classes="settings-card" Padding="32" VerticalAlignment="Top" IsVisible="{Binding ShowPatternIntro}">
+                <StackPanel HorizontalAlignment="Center" Spacing="12" Margin="20">
+                    <Border Background="{DynamicResource AccentBadgeBgBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="24" Width="48" Height="48" HorizontalAlignment="Center">
+                        <icon:PackIconBoxIcons Kind="RegularPalette" Width="24" Height="24" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="{loc:Loc 'tools.patterns.intro_title'}" FontWeight="Bold" FontSize="16" Foreground="{DynamicResource TextMain}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="{loc:Loc 'tools.patterns.intro_desc'}" FontSize="13" Foreground="{DynamicResource TextMuted}" MaxWidth="560" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+
             <!-- Main Patterns Content Area -->
-            <Grid RowDefinitions="Auto, *" IsVisible="{Binding !IsScanningPatterns}">
+            <Grid RowDefinitions="Auto, *" IsVisible="{Binding ShowPatternResults}">
                 <!-- Bulk Selection & Action Header (when broken patterns exist) -->
                 <Grid Grid.Row="0" ColumnDefinitions="Auto, *, Auto" Margin="4,0,4,8" IsVisible="{Binding HasBrokenPatterns}">
                     <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">

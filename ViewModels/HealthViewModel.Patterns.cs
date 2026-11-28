@@ -103,6 +103,20 @@ public partial class HealthViewModel
     public bool IsNoPatternIssues => HasScannedPatterns && BrokenPatternsCount == 0;
     public bool HasPatternSearchQuery => !string.IsNullOrEmpty(PatternSearchQuery);
 
+    // Before the first scan the page shows only how to start one; the results area waits for a scan.
+    public bool ShowPatternIntro => !HasScannedPatterns && !IsScanningPatterns;
+    public bool ShowPatternResults => HasScannedPatterns && !IsScanningPatterns;
+
+    partial void OnHasScannedPatternsChanged(bool value) => RaisePatternState();
+    partial void OnIsScanningPatternsChanged(bool value) => RaisePatternState();
+
+    private void RaisePatternState()
+    {
+        OnPropertyChanged(nameof(ShowPatternIntro));
+        OnPropertyChanged(nameof(ShowPatternResults));
+        OnPropertyChanged(nameof(IsNoPatternIssues));
+    }
+
     partial void OnPatternFilterChanged(string value)
     {
         OnPropertyChanged(nameof(IsPatternFilterBroken));

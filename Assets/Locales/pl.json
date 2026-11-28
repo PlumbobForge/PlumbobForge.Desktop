@@ -554,6 +554,8 @@
                                    "patterns_found":  "Przeskanowane wzorce",
                                    "broken_patterns":  "Uszkodzone wzorce",
                                    "scan_patterns":  "Skanuj wzorce",
+                                   "intro_title":  "Sprawdź swoje wzorce",
+                                   "intro_desc":  "Naciśnij Skanuj wzorce, aby przejrzeć CC w poszukiwaniu wzorców z uszkodzonymi ciągami reskey, które powodują zawieszenie 'Materializing Materials' w Create-a-Style.",
                                    "fix_all_broken":  "Napraw wszystkie uszkodzone",
                                    "select_all_broken":  "Zaznacz wszystkie uszkodzone",
                                    "fix_selected":  "Napraw zaznaczone wzorce",

@@ -68,11 +68,8 @@ public partial class HealthViewModel : ObservableObject
             _ = AppSettingsService.SaveOptionsAsync(_options.Value);
         }
 
-        if (section == "Patterns" && !HasScannedPatterns && !IsScanningPatterns)
-        {
-            _ = ScanPatternsAsync();
-        }
-        else if (section == "Collections" && !IsLoadingCollections && !IsCollectionEditorOpen)
+        // Pattern Fixer, like Conflict Scanner and Mesh Report, scans only when Scan Patterns is pressed.
+        if (section == "Collections" && !IsLoadingCollections && !IsCollectionEditorOpen)
         {
             _ = LoadCollectionsAsync();
         }
