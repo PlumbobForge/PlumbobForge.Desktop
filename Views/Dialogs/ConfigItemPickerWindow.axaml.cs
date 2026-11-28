@@ -42,9 +42,9 @@ public partial class ConfigItemPickerWindow : Window
 
     private void OnItemRowTapped(object? sender, TappedEventArgs e)
     {
-        if (sender is Control { DataContext: PickerItemRow row } && row.CanPick)
+        if (sender is Control { DataContext: PickerItemRow row } && row.CanPick && ViewModel is { } vm)
         {
-            row.IsChecked = !row.IsChecked;
+            vm.ToggleItem(row, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
             e.Handled = true;
         }
     }

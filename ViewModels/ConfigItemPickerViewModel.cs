@@ -168,7 +168,7 @@ public partial class ConfigItemPickerViewModel : ObservableObject
                         IsModsItem = r.IsModsItem,
                         ModsFolderId = r.ModsFolderId
                     };
-                    row.CheckedChanged += () => PickedCount = _allItems.Count(i => i.IsChecked);
+                    row.CheckedChanged += UpdatePickedCount;
                     return row;
                 })
                 .ToList();
@@ -245,6 +245,51 @@ public partial class ConfigItemPickerViewModel : ObservableObject
             items = items.Where(i => i.FileName.Contains(q, StringComparison.OrdinalIgnoreCase) || i.Location.Contains(q, StringComparison.OrdinalIgnoreCase));
         }
         VisibleItems = items.ToList();
+    }
+
+    // The last item clicked without Shift; a Shift+click ticks or unticks everything from it to the clicked item.
+    private PickerItemRow? _rangeAnchor;
+    private bool _inRange;
+
+    public void ToggleItem(PickerItemRow row, bool extendRange)
+    {
+        if (!row.CanPick) return;
+        bool value = !row.IsChecked;
+        int anchorIndex = extendRange && _rangeAnchor != null ? IndexOfVisible(_rangeAnchor) : -1;
+        int rowIndex = anchorIndex >= 0 ? IndexOfVisible(row) : -1;
+        if (anchorIndex < 0 || rowIndex < 0)
+        {
+            row.IsChecked = value;
+            _rangeAnchor = row;
+            return;
+        }
+
+        _inRange = true;
+        try
+        {
+            for (int i = Math.Min(anchorIndex, rowIndex); i <= Math.Max(anchorIndex, rowIndex); i++)
+            {
+                var item = VisibleItems[i];
+                if (item.CanPick) item.IsChecked = value;
+            }
+        }
+        finally
+        {
+            _inRange = false;
+        }
+        UpdatePickedCount();
+    }
+
+    private int IndexOfVisible(PickerItemRow row)
+    {
+        for (int i = 0; i < VisibleItems.Count; i++)
+            if (ReferenceEquals(VisibleItems[i], row)) return i;
+        return -1;
+    }
+
+    private void UpdatePickedCount()
+    {
+        if (!_inRange) PickedCount = _allItems.Count(i => i.IsChecked);
     }
 
     public void Confirm()
