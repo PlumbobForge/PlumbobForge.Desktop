@@ -26,6 +26,9 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private ObservableObject? _currentView;
 
+    // The Tools page keeps its section while another page is shown; its mesh preview must not keep a file open then.
+    partial void OnCurrentViewChanged(ObservableObject? value) => HealthVm.IsPageShown = ReferenceEquals(value, HealthVm);
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsContentManagerActive))]
     [NotifyPropertyChangedFor(nameof(IsConfigurationsActive))]

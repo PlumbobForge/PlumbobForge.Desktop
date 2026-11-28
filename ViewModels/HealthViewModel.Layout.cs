@@ -106,10 +106,25 @@ public partial class HealthViewModel
             (a, b) => a.Model.MetaEntityId == b.Model.MetaEntityId && a.Model.ResourceKey.Equals(b.Model.ResourceKey));
     }
 
-    // The preview opens the selected item's file; it is only open while it can be seen.
+    // Whether the Tools page is the one on screen (set by MainViewModel).
+    private bool _isPageShown;
+    public bool IsPageShown
+    {
+        get => _isPageShown;
+        set
+        {
+            if (_isPageShown == value) return;
+            _isPageShown = value;
+            RefreshMeshPreview();
+            _ = value ? Optimizer.ReopenFileAsync() : Optimizer.ReleaseFileAsync();
+        }
+    }
+
+    // The preview opens the selected item's file; it is only open while it can be seen. Leaving the Tools page closes
+    // it, or Windows won't let the Library delete, move or rename that file.
     private void RefreshMeshPreview()
     {
-        var row = IsWideLayout && IsMeshReportActive ? SelectedMeshRow : null;
+        var row = IsPageShown && IsWideLayout && IsMeshReportActive ? SelectedMeshRow : null;
         if (row != null && row == _meshPreviewRow && MeshPreview != null) return;
         ReleaseMeshPreview();
         if (row != null) _ = LoadMeshPreviewAsync(row);

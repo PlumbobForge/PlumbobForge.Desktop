@@ -434,9 +434,15 @@ public partial class ContentManagerViewModel
     private static async Task ShowModsSkippedAsync(ModsFolderService.ActionResult result)
     {
         if (result.Skipped.Count == 0) return;
-        var lines = result.Skipped.Take(8).Select(s => $"\u2022 {s.FileName}: {L("library.mods_skip_" + s.Reason.ToString().ToLowerInvariant())}").ToList();
+        var lines = result.Skipped.Take(8).Select(s => $"\u2022 {s.FileName}: {SkipText(s)}").ToList();
         if (result.Skipped.Count > 8) lines.Add($"(+{result.Skipped.Count - 8})");
         await DialogHelper.ShowErrorAsync(L("library.mods"), L("library.mods_skipped_intro") + "\n\n" + string.Join("\n", lines));
+    }
+
+    private static string SkipText(ModsFolderService.Skipped s)
+    {
+        string text = L("library.mods_skip_" + s.Reason.ToString().ToLowerInvariant());
+        return s.HeldBy != null ? string.Format(text, s.HeldBy) : text;
     }
 
     private async Task RenameModsItemAsync(ItemViewModel item)

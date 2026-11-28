@@ -573,6 +573,8 @@ public sealed partial class CcOptimizerViewModel : ObservableObject, IDisposable
                 return (a, a.ReadPresets(inspection));
             }, _cts.Token);
             if (_cts.IsCancellationRequested || load != _loadVersion) { inspection.Dispose(); return; }
+            // The Tools page was hidden meanwhile: don't keep the file open; it loads again when the page comes back.
+            if (_fileReleased) { inspection.Dispose(); _reloadOnShow = true; return; }
 
             _inspection = inspection;
             _analysis = analysis;
@@ -1067,6 +1069,36 @@ public sealed partial class CcOptimizerViewModel : ObservableObject, IDisposable
         var copy = new CcOptimizePlan { LinkSecondLod = _plan.LinkSecondLod, LockEdges = _plan.LockEdges };
         foreach (var (lod, ratio) in _plan.Ratios) copy.Ratios[lod] = ratio;
         return copy;
+    }
+
+    // While the Tools page is hidden the selected item's file is closed, so the Library can delete, move or rename it.
+    // Its settings live on the queue item, so loading it again when the page comes back loses nothing.
+    private bool _fileReleased;
+    private bool _reloadOnShow;
+
+    public async Task ReleaseFileAsync()
+    {
+        if (_fileReleased) return;
+        _fileReleased = true;
+        // A save in progress finishes first; the reload after it then sees the page is hidden.
+        if (_inspection == null || IsSaving) return;
+        try { await _work.WaitAsync(_cts.Token); } catch (OperationCanceledException) { return; }
+        try
+        {
+            if (!_fileReleased || _inspection == null) return;
+            ClearEditor(holdingWork: true);
+            _reloadOnShow = true;
+        }
+        finally { _work.Release(); }
+    }
+
+    public async Task ReopenFileAsync()
+    {
+        if (!_fileReleased) return;
+        _fileReleased = false;
+        if (!_reloadOnShow) return;
+        _reloadOnShow = false;
+        if (SelectedItem is { } selected && Items.Contains(selected)) await LoadAsync(selected);
     }
 
     // Closed once running work is done.
