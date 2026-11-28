@@ -4,6 +4,16 @@
   // Up to 5 bullets are shown, so skipped versions are merged newest first.
   "versions": [
     {
+      "version": "1.1.9",
+      "highlights": [
+        "**Files in use:** Deleting or moving an item that's open somewhere now tells you where it's open instead of blaming the game",
+        "**Shift+click in the item picker:** Select several items at once in the Include/Exclude picker",
+        "**Sidebar remembers:** Sets stay open or closed the way you left them after restarting the app",
+        "**Disabled look:** A new Accessibility setting lets you pick whether disabled sets and folders are dimmed, crossed out, or left alone",
+        "**Pattern Fixer:** It no longer scans as soon as you open it; press Scan Patterns when you're ready"
+      ]
+    },
+    {
       "version": "1.1.8",
       "highlights": [
         "**Cleaner sidebar:** Disabled sets and folders are now dimmed instead of crossed out",
