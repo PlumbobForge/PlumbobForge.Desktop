@@ -702,7 +702,12 @@
                      "accessibility":  {
                          "title":  "Dostępność",
                          "subfolder_items":  "Pokazuj elementy z podfolderów",
-                         "subfolder_items_desc":  "Kliknięcie zestawu lub folderu Mods pokazuje też wszystko z zestawów i folderów w nim, więc jedno kliknięcie wystarczy."
+                         "subfolder_items_desc":  "Kliknięcie zestawu lub folderu Mods pokazuje też wszystko z zestawów i folderów w nim, więc jedno kliknięcie wystarczy.",
+                         "disabled_look":  "Wygląd wyłączonych zestawów i folderów",
+                         "disabled_look_desc":  "Jak pasek boczny pokazuje zestawy i foldery Mods, których aktywna konfiguracja nie wczytuje.",
+                         "disabled_look_dimmed":  "Przyciemnione",
+                         "disabled_look_crossed":  "Przekreślone",
+                         "disabled_look_none":  "Bez zmian (jak pozostałe)"
                      },
                      "performance":  {
                                          "title":  "Wydajność w grze",

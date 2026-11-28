@@ -654,6 +654,18 @@ public partial class ContentManagerViewModel
     private IEnumerable<SetNodeViewModel> WithSubSets(IEnumerable<SetNodeViewModel> nodes) =>
         ShowSubfolderItems ? nodes.SelectMany(n => n.GetAllDescendants().Prepend(n)).Distinct() : nodes;
 
+    // Accessibility (Settings): how sets and Mods folders the active configuration leaves out look in the sidebar.
+    // Dimmed when neither is true.
+    private string DisabledSetLook => DisabledLookOption.Normalize(_optionsMonitor?.CurrentValue?.DisabledSetLook);
+    public bool DisabledLookCrossed => DisabledSetLook == DisabledLookOption.CrossedOut;
+    public bool DisabledLookNone => DisabledSetLook == DisabledLookOption.None;
+
+    public void OnDisabledSetLookChanged()
+    {
+        OnPropertyChanged(nameof(DisabledLookCrossed));
+        OnPropertyChanged(nameof(DisabledLookNone));
+    }
+
     // After the setting changes: the list and the sidebar counts follow at once.
     public void OnShowSubfolderItemsChanged()
     {

@@ -764,6 +764,47 @@
                                                   IsChecked="{Binding ShowSubfolderItems, Mode=TwoWay}"
                                                   VerticalAlignment="Center"/>
                                 </Grid>
+
+                                <!-- How sets and Mods folders the active configuration leaves out look in the sidebar -->
+                                <Grid ColumnDefinitions="*, Auto">
+                                    <StackPanel Grid.Column="0" Spacing="2" Margin="0,0,16,0">
+                                        <TextBlock Text="{loc:Loc 'settings.accessibility.disabled_look'}" Classes="form-label" Margin="0"/>
+                                        <TextBlock Text="{loc:Loc 'settings.accessibility.disabled_look_desc'}" Classes="form-helper" Margin="0"/>
+                                    </StackPanel>
+                                    <Button x:Name="DisabledLookDropdownButton" Grid.Column="1" Classes="settings-dropdown-btn" Width="200" VerticalAlignment="Center">
+                                        <Grid ColumnDefinitions="*, Auto" VerticalAlignment="Center">
+                                            <TextBlock Grid.Column="0" Text="{Binding SelectedDisabledLook.Label}" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource TextMain}" VerticalAlignment="Center"/>
+                                            <icon:PackIconBoxIcons Grid.Column="1" Kind="RegularChevronDown" Width="14" Height="14" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                                        </Grid>
+                                        <Button.Flyout>
+                                            <Flyout Placement="BottomEdgeAlignedLeft">
+                                                <Border Padding="8" Width="{Binding #DisabledLookDropdownButton.Bounds.Width}">
+                                                    <ItemsControl ItemsSource="{Binding DisabledLookOptions}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate DataType="vm:DisabledLookOption">
+                                                                <Button Click="OnDisabledLookItemClick"
+                                                                        Background="Transparent"
+                                                                        HorizontalAlignment="Stretch"
+                                                                        HorizontalContentAlignment="Left"
+                                                                        Padding="14,9"
+                                                                        Margin="0,2"
+                                                                        CornerRadius="6"
+                                                                        Cursor="Hand">
+                                                                    <Button.Styles>
+                                                                        <Style Selector="Button:pointerover">
+                                                                            <Setter Property="Background" Value="{DynamicResource BgSurfaceHover}"/>
+                                                                        </Style>
+                                                                    </Button.Styles>
+                                                                    <TextBlock Text="{Binding Label}" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource TextMain}"/>
+                                                                </Button>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </Border>
+                                            </Flyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </Grid>
                             </StackPanel>
                         </Border>
 

@@ -702,7 +702,12 @@
                      "accessibility":  {
                          "title":  "Accessibility",
                          "subfolder_items":  "Show items in sub-folders",
-                         "subfolder_items_desc":  "Clicking a set or Mods folder also lists everything in the sets and folders inside it, so one click shows it all."
+                         "subfolder_items_desc":  "Clicking a set or Mods folder also lists everything in the sets and folders inside it, so one click shows it all.",
+                         "disabled_look":  "Look of sets and folders that are off",
+                         "disabled_look_desc":  "How the sidebar shows sets and Mods folders the active configuration doesn't load.",
+                         "disabled_look_dimmed":  "Dimmed",
+                         "disabled_look_crossed":  "Crossed out",
+                         "disabled_look_none":  "None (like the others)"
                      },
                      "performance":  {
                                          "title":  "In-Game Performance",

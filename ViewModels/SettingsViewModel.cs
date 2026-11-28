@@ -445,6 +445,32 @@ public partial class SettingsViewModel : ObservableObject
         _ = SaveSettingsInternalAsync(silent: true);
     }
 
+    // The look of sets and Mods folders the active configuration leaves out.
+    public IReadOnlyList<DisabledLookOption> DisabledLookOptions { get; } = new[]
+    {
+        new DisabledLookOption(DisabledLookOption.Dimmed, "settings.accessibility.disabled_look_dimmed"),
+        new DisabledLookOption(DisabledLookOption.CrossedOut, "settings.accessibility.disabled_look_crossed"),
+        new DisabledLookOption(DisabledLookOption.None, "settings.accessibility.disabled_look_none")
+    };
+
+    [ObservableProperty]
+    private DisabledLookOption? _selectedDisabledLook;
+
+    public void SelectDisabledLook(DisabledLookOption? option)
+    {
+        if (option != null) SelectedDisabledLook = option;
+    }
+
+    partial void OnSelectedDisabledLookChanged(DisabledLookOption? value)
+    {
+        if (_isInitializing || value == null) return;
+        _options.DisabledSetLook = value.Value;
+        var monitor = _serviceProvider.GetService<IOptionsMonitor<PlumbobForgeOptions>>();
+        if (monitor?.CurrentValue != null) monitor.CurrentValue.DisabledSetLook = value.Value;
+        _serviceProvider.GetService<ContentManagerViewModel>()?.OnDisabledSetLookChanged();
+        _ = SaveSettingsInternalAsync(silent: true);
+    }
+
     [ObservableProperty]
     private bool _autoClearGameCaches = false;
 
@@ -736,6 +762,7 @@ public partial class SettingsViewModel : ObservableObject
             LoadModsOptions();
             AutoClearGameCaches = _options.AutoClearGameCaches;
             ShowSubfolderItems = _options.ShowSubfolderItems;
+            SelectedDisabledLook = DisabledLookOptions.FirstOrDefault(o => o.Value == DisabledLookOption.Normalize(_options.DisabledSetLook)) ?? DisabledLookOptions[0];
             OptimizeTextures = _options.OptimizeTextures;
             TextureMaxDimension = _options.TextureMaxDimension;
 
@@ -780,6 +807,7 @@ public partial class SettingsViewModel : ObservableObject
             _options.EnableAutoScan = EnableAutoScan;
             _options.AutoClearGameCaches = AutoClearGameCaches;
             _options.ShowSubfolderItems = ShowSubfolderItems;
+            _options.DisabledSetLook = SelectedDisabledLook?.Value ?? DisabledLookOption.Dimmed;
             _options.OptimizeTextures = OptimizeTextures;
             _options.TextureMaxDimension = TextureMaxDimension;
             _options.ObservedFolders = ObservedFolders.ToList();

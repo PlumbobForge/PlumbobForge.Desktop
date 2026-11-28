@@ -134,6 +134,15 @@ public partial class SettingsView : UserControl
         }
     }
 
+    private void OnDisabledLookItemClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.DataContext is DisabledLookOption option && DataContext is SettingsViewModel vm)
+        {
+            vm.SelectDisabledLook(option);
+            this.FindControl<Button>("DisabledLookDropdownButton")?.Flyout?.Hide();
+        }
+    }
+
     private async void OnBrowseDocumentBaseDirClick(object? sender, RoutedEventArgs e)
     {
         var topLevel = TopLevel.GetTopLevel(this);

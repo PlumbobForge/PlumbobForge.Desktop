@@ -204,12 +204,23 @@
             <Setter Property="BorderBrush" Value="#ef4444"/>
         </Style>
 
-        <!-- Left out by the active configuration: slightly dimmed. Not crossed out: users found crossed-out names hard to read. -->
+        <!-- Left out by the active configuration. The look is picked in Settings > Accessibility: slightly dimmed
+             (default; some users found crossed-out names hard to read), crossed out and dimmed (the look before 1.1.8),
+             or none, like the sets the configuration loads. These come after the dimmed ones so they win. -->
         <Style Selector="Border.set-node-row.config-off TextBlock.set-title">
             <Setter Property="Opacity" Value="0.7"/>
         </Style>
         <Style Selector="Border.set-node-row.config-off Panel.node-icon">
             <Setter Property="Opacity" Value="0.7"/>
+        </Style>
+        <Style Selector="TreeView.off-crossed Border.set-node-row.config-off TextBlock.set-title">
+            <Setter Property="TextDecorations" Value="Strikethrough"/>
+        </Style>
+        <Style Selector="TreeView.off-plain Border.set-node-row.config-off TextBlock.set-title">
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="TreeView.off-plain Border.set-node-row.config-off Panel.node-icon">
+            <Setter Property="Opacity" Value="1"/>
         </Style>
 
         <Style Selector="TreeView#SetsTreeView">
@@ -350,6 +361,8 @@
                         </Grid.OpacityMask>
                         <TreeView x:Name="SetsTreeView"
                                   Classes.multiple-sets-selected="{Binding HasMultipleSetsSelected}"
+                                  Classes.off-crossed="{Binding DisabledLookCrossed}"
+                                  Classes.off-plain="{Binding DisabledLookNone}"
                                   ItemsSource="{Binding RootSets}"
                                   SelectedItem="{Binding SelectedSetNode}"
                                   ScrollViewer.HorizontalScrollBarVisibility="Disabled"

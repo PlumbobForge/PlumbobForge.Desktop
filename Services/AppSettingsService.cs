@@ -84,6 +84,7 @@ public static class AppSettingsService
             plumbobNode["AutoClearGameCaches"] = options.AutoClearGameCaches;
             plumbobNode["OptimizeTextures"] = options.OptimizeTextures;
             plumbobNode["ShowSubfolderItems"] = options.ShowSubfolderItems;
+            plumbobNode["DisabledSetLook"] = options.DisabledSetLook ?? "Dimmed";
             plumbobNode["TextureMaxDimension"] = options.TextureMaxDimension;
             plumbobNode["Theme"] = options.Theme ?? "Dark";
             plumbobNode["AccentColor"] = options.AccentColor ?? "Emerald";
