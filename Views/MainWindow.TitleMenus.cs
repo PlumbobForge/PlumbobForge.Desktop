@@ -66,7 +66,10 @@ public partial class MainWindow
             {
                 // Always offered: a rebuild also picks up files added to the library outside the app, which no set
                 // is marked changed for until then.
-                MenuBuilder.Item(Lt("nav.play_rebuild_only"), () => vm.RebuildCacheCommand.Execute(null), enabled: !vm.IsGameRunning),
+                // The button does one of the two; the menu has the other.
+                vm.IsRebuildButton
+                    ? MenuBuilder.Item(vm.PlayGameText, () => vm.PlayCommand.Execute(null), enabled: vm.CanPlay)
+                    : MenuBuilder.Item(Lt("nav.play_rebuild_only"), () => vm.RebuildCacheCommand.Execute(null), enabled: !vm.IsGameRunning),
                 MenuBuilder.Item(Lt("common.force_rebuild"), () => vm.ForceRebuildCacheCommand.Execute(null), enabled: !vm.IsGameRunning),
             };
         MenuBuilder.Fill(menu,

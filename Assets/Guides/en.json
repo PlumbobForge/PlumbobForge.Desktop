@@ -153,7 +153,7 @@
         "To rebuild without starting the game, open the menu next to Play and choose **Rebuild Without Playing**.",
         "If things still look wrong, right-click **Play** and choose **Force Rebuild** to rebuild everything from scratch."
       ],
-      "tips": ["In Vault mode there's nothing to rebuild: Play always starts the game straight away, and its menu shows the vault status."],
+      "tips": ["In Vault mode there's nothing to rebuild: Play always starts the game straight away, and its menu shows the vault status.", "If you start the game yourself, turn on **Rebuild without playing by default** in **Settings** → **Accessibility**: the button then only rebuilds."],
       "related": ["storage-mode", "cache-mode", "cc-not-in-game"],
       "showMe": { "target": "library", "highlight": "titlebar.play" }
     },

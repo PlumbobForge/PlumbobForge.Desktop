@@ -43,16 +43,28 @@ public partial class MainViewModel
     public bool CanPlay => !IsGameRunning && !IsStartingGame && !IsVaultUpdating;
     public bool ShowPlayIcon => !IsStartingGame && !IsVaultUpdating;
 
+    // Settings > Accessibility: the button rebuilds and the game is started elsewhere. The vault and Mods-only storage
+    // have nothing to rebuild, so there the button stays Play.
+    public bool IsRebuildButton => !IsVaultActive && !ModsFolderSupport.ModsOnly
+        && (_serviceProvider.GetService<IOptions<PlumbobForgeOptions>>()?.Value.RebuildWithoutPlaying ?? false);
+    public Controls.Icons.PackIconBoxIconsKind PlayIcon => IsRebuildButton
+        ? Controls.Icons.PackIconBoxIconsKind.RegularRefreshCw : Controls.Icons.PackIconBoxIconsKind.RegularPlay;
+    // What starting the game from here is called, whether or not the button does it.
+    public string PlayGameText => Lp(NeedsRebuildToPlay ? "nav.play_rebuild_and_play" : "nav.play_play");
+
+    public void OnRebuildWithoutPlayingChanged() => RaisePlayState();
+
     public string PlayText =>
         IsGameRunning ? Lp("nav.play_running")
         : IsStartingGame ? Lp("nav.play_starting")
         : IsVaultUpdating ? Lp("nav.play_vault_updating")
-        : NeedsRebuildToPlay ? Lp("nav.play_rebuild_and_play")
-        : Lp("nav.play_play");
+        : IsRebuildButton ? Lp("nav.play_rebuild")
+        : PlayGameText;
 
     public string PlayTip =>
         IsGameRunning ? Lp("nav.play_running_tip")
         : IsVaultUpdating ? Lp("progress.vault_status_updating")
+        : IsRebuildButton ? Lp(NeedsRebuildToPlay ? "nav.play_rebuild_tip" : "nav.play_rebuild_clean_tip")
         : NeedsRebuildToPlay ? Lp("nav.play_rebuild_and_play_tip")
         : Lp("nav.play_play_tip");
 
@@ -67,6 +79,8 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(NeedsRebuildToPlay));
         OnPropertyChanged(nameof(PlayText));
         OnPropertyChanged(nameof(PlayTip));
+        OnPropertyChanged(nameof(IsRebuildButton));
+        OnPropertyChanged(nameof(PlayIcon));
     }
 
     // Polled, since the game can be closed or started outside the app.
@@ -91,6 +105,23 @@ public partial class MainViewModel
     {
         var name = await db.ConfigEntities.AsNoTracking().Where(c => c.Active).Select(c => c.Name).FirstOrDefaultAsync();
         await Dispatcher.UIThread.InvokeAsync(() => ActiveConfigName = name ?? string.Empty);
+    }
+
+    // The title bar button.
+    [RelayCommand]
+    public Task PlayButtonAsync() => IsRebuildButton ? RebuildFromButtonAsync() : PlayAsync();
+
+    private async Task RebuildFromButtonAsync()
+    {
+        if (!CanPlay || ActiveProgressModal is { CanClose: false }) return;
+        // IsGameRunning is polled; a rebuild must not replace files the game has open.
+        if (Sims3GameProcess.IsGameRunning())
+        {
+            IsGameRunning = true;
+            ActionToast.Show(Lp("nav.play_already_running"));
+            return;
+        }
+        await RebuildCacheAsync();
     }
 
     [RelayCommand]

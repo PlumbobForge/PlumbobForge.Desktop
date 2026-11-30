@@ -314,7 +314,7 @@
                             <StackPanel Orientation="Horizontal">
                                 <Button x:Name="PlayButton"
                                         Classes="play-main"
-                                        Command="{Binding PlayCommand}"
+                                        Command="{Binding PlayButtonCommand}"
                                         IsEnabled="{Binding CanPlay}"
                                         ToolTip.Tip="{Binding PlayTip}">
                                     <Button.ContextMenu>
@@ -323,7 +323,7 @@
                                         </ContextMenu>
                                     </Button.ContextMenu>
                                     <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <bx:PackIconBoxIcons Kind="RegularPlay" Width="14" Height="14" VerticalAlignment="Center" IsVisible="{Binding ShowPlayIcon}"/>
+                                        <bx:PackIconBoxIcons Kind="{Binding PlayIcon}" Width="14" Height="14" VerticalAlignment="Center" IsVisible="{Binding ShowPlayIcon}"/>
                                         <TextBlock Text="{Binding PlayText}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>

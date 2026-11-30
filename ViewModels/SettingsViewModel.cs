@@ -487,6 +487,19 @@ public partial class SettingsViewModel : ObservableObject
         _ = SaveSettingsInternalAsync(silent: true);
     }
 
+    [ObservableProperty]
+    private bool _rebuildWithoutPlaying = false;
+
+    partial void OnRebuildWithoutPlayingChanged(bool value)
+    {
+        if (_isInitializing) return;
+        _options.RebuildWithoutPlaying = value;
+        var monitor = _serviceProvider.GetService<IOptionsMonitor<PlumbobForgeOptions>>();
+        if (monitor?.CurrentValue != null) monitor.CurrentValue.RebuildWithoutPlaying = value;
+        _serviceProvider.GetService<MainViewModel>()?.OnRebuildWithoutPlayingChanged();
+        _ = SaveSettingsInternalAsync(silent: true);
+    }
+
     partial void OnAutoClearGameCachesChanged(bool value)
     {
         if (_isInitializing) return;
@@ -756,6 +769,7 @@ public partial class SettingsViewModel : ObservableObject
             LoadModsOptions();
             AutoClearGameCaches = _options.AutoClearGameCaches;
             ShowSubfolderItems = _options.ShowSubfolderItems;
+            RebuildWithoutPlaying = _options.RebuildWithoutPlaying;
             SelectedDisabledLook = DisabledLookOptions.FirstOrDefault(o => o.Value == DisabledLookOption.Normalize(_options.DisabledSetLook)) ?? DisabledLookOptions[0];
             OptimizeTextures = _options.OptimizeTextures;
             TextureMaxDimension = _options.TextureMaxDimension;
@@ -801,6 +815,7 @@ public partial class SettingsViewModel : ObservableObject
             _options.EnableAutoScan = EnableAutoScan;
             _options.AutoClearGameCaches = AutoClearGameCaches;
             _options.ShowSubfolderItems = ShowSubfolderItems;
+            _options.RebuildWithoutPlaying = RebuildWithoutPlaying;
             _options.DisabledSetLook = SelectedDisabledLook?.Value ?? DisabledLookOption.Dimmed;
             _options.OptimizeTextures = OptimizeTextures;
             _options.TextureMaxDimension = TextureMaxDimension;

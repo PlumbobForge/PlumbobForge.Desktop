@@ -765,6 +765,17 @@
                                                   VerticalAlignment="Center"/>
                                 </Grid>
 
+                                <!-- The title bar button only rebuilds, for people who start the game themselves -->
+                                <Grid ColumnDefinitions="*, Auto">
+                                    <StackPanel Grid.Column="0" Spacing="2" Margin="0,0,16,0">
+                                        <TextBlock Text="{loc:Loc 'settings.accessibility.rebuild_only'}" Classes="form-label" Margin="0"/>
+                                        <TextBlock Text="{loc:Loc 'settings.accessibility.rebuild_only_desc'}" Classes="form-helper" Margin="0"/>
+                                    </StackPanel>
+                                    <ToggleSwitch Grid.Column="1"
+                                                  IsChecked="{Binding RebuildWithoutPlaying, Mode=TwoWay}"
+                                                  VerticalAlignment="Center"/>
+                                </Grid>
+
                                 <!-- How sets and Mods folders the active configuration leaves out look in the sidebar -->
                                 <Grid ColumnDefinitions="*, Auto">
                                     <StackPanel Grid.Column="0" Spacing="2" Margin="0,0,16,0">

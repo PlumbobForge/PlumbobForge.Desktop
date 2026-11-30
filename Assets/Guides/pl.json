@@ -123,7 +123,7 @@
         "Aby przebudować bez uruchamiania gry, otwórz menu obok przycisku Graj i wybierz **Przebuduj bez grania**.",
         "Jeśli coś nadal jest nie tak, kliknij **Graj** prawym przyciskiem i wybierz **Wymuś przebudowę**, aby zbudować wszystko od nowa."
       ],
-      "tips": ["W trybie skarbca nie ma czego przebudowywać: Graj od razu uruchamia grę, a jego menu pokazuje stan skarbca."]
+      "tips": ["W trybie skarbca nie ma czego przebudowywać: Graj od razu uruchamia grę, a jego menu pokazuje stan skarbca.", "Jeśli uruchamiasz grę samodzielnie, włącz **Domyślnie przebudowuj bez grania** w **Ustawienia** → **Dostępność**: przycisk będzie wtedy tylko przebudowywał."]
     },
     {
       "id": "quick-jump",
