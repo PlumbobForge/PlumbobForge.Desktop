@@ -89,7 +89,35 @@ public sealed partial class CcPresetOption : ObservableObject
     }
 }
 
-// One CAS part, or a package's objects, with the settings it will be saved with.
+// A package with several entries in the list: a header above them that folds them away.
+public sealed partial class CcQueuePackage : ObservableObject
+{
+    private static string L(string key, params object[] args) => LocalizationManager.Instance.GetString(key, args);
+
+    public long ItemId { get; }
+    public string FileName { get; }
+
+    [ObservableProperty]
+    private bool _isExpanded = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CountText))]
+    private int _count;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CountText))]
+    private int _toSave;
+
+    public string CountText => L("optimizer.package_count", Count, ToSave);
+
+    public CcQueuePackage(long itemId, string fileName)
+    {
+        ItemId = itemId;
+        FileName = fileName;
+    }
+}
+
+// One CAS part, or a package's objects that share meshes, with the settings it will be saved with.
 public sealed partial class CcQueueItem : ObservableObject
 {
     public const double DefaultRatio = 0.5;
@@ -98,12 +126,18 @@ public sealed partial class CcQueueItem : ObservableObject
     public MeshReportRowViewModel Row { get; }
     public long ItemId => Row.Model.MetaEntityId;
     public bool IsObject => !Row.Model.IsCas;
-    // Objects share meshes between colour variants, so a package's objects are one entry.
-    public TGI_Key CasPart => IsObject ? CcOptimizerService.AllObjects : Row.Model.ResourceKey;
-    public int ObjectCount { get; init; } = 1;
+    // A CAS part, or every object sharing the same meshes (colour variants).
+    public IReadOnlyCollection<TGI_Key> Keys { get; }
+    public int ObjectCount => Keys.Count;
     public bool IsVault => Row.Model.IsVault;
     public string Title => ObjectCount > 1 ? L("optimizer.title_more", Row.Title, ObjectCount - 1) : Row.Title;
     public string FileName => Row.FileName;
+    // Under its package's header, which already says the file name.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSubtitle))]
+    private bool _isInPackage;
+    // A CAS part's kind and type tell apart parts with the same name; an object's just says "Object".
+    public bool ShowSubtitle => IsInPackage && !IsObject;
 
     public double TopRatio { get; private set; } = DefaultRatio;
     public bool IsHair => string.Equals(Row.Model.ClothingType, "Hair", StringComparison.OrdinalIgnoreCase);
@@ -159,9 +193,10 @@ public sealed partial class CcQueueItem : ObservableObject
     public string StatusText => Problem
         ?? (IsSaved ? L("optimizer.status_saved") : IsReviewed ? L("optimizer.status_checked") : L("optimizer.status_unchecked", PercentText));
 
-    public CcQueueItem(MeshReportRowViewModel row)
+    public CcQueueItem(MeshReportRowViewModel row, IReadOnlyCollection<TGI_Key>? keys = null)
     {
         Row = row;
+        Keys = keys is { Count: > 0 } ? keys : new[] { row.Model.ResourceKey };
         _before = row.Triangles;
         LockEdges = !IsHair;
         _fileLock = LockEdges;
@@ -250,6 +285,8 @@ public sealed partial class CcQueueItem : ObservableObject
 public sealed partial class CcOptimizerViewModel : ObservableObject, IDisposable
 {
     public const string ClayMode = "clay";
+    public static readonly Avalonia.Data.Converters.IValueConverter WrapIfTrue =
+        new Avalonia.Data.Converters.FuncValueConverter<bool, TextWrapping>(on => on ? TextWrapping.Wrap : TextWrapping.NoWrap);
     private static string L(string key, params object[] args) => LocalizationManager.Instance.GetString(key, args);
 
     private readonly CancellationTokenSource _cts = new();
@@ -401,13 +438,15 @@ public sealed partial class CcOptimizerViewModel : ObservableObject, IDisposable
 
     public CcOptimizerViewModel()
     {
-        Items.CollectionChanged += (_, _) => RaiseListProperties();
+        Items.CollectionChanged += (_, _) => { SyncListRows(); RaiseListProperties(); };
         HistoryItems.CollectionChanged += (_, _) => RaiseHistoryList();
         CountHistory();
     }
 
     private void RaiseListProperties()
     {
+        if (_fillingList) return;
+        UpdatePackageCounts();
         OnPropertyChanged(nameof(HasItems));
         OnPropertyChanged(nameof(IsListEmpty));
         OnPropertyChanged(nameof(SaveCount));
@@ -425,33 +464,47 @@ public sealed partial class CcOptimizerViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private Task AddItems() => CanEditList ? AddItemsHandler?.Invoke() ?? Task.CompletedTask : Task.CompletedTask;
 
-    // Objects of one package become one entry.
+    // Objects that share meshes become one entry.
     public void AddRows(IEnumerable<MeshReportRow> rows)
     {
         CcQueueItem? first = null;
         var added = new List<CcQueueItem>();
         var given = rows.ToList();
-        var entries = given.Where(r => r.IsCas).Select(r => (Row: r, Objects: 1))
+        var entries = given.Where(r => r.IsCas).Select(r => (Row: r, Keys: new List<TGI_Key> { r.ResourceKey }))
             .Concat(given.Where(r => !r.IsCas)
-                .GroupBy(r => r.MetaEntityId)
-                .Select(g => (Row: g.OrderByDescending(r => r.Triangles).First(), Objects: g.Select(r => r.ResourceKey).Distinct().Count())));
-        foreach (var (row, objects) in entries)
+                .GroupBy(r => (r.MetaEntityId, r.MeshGroup))
+                .Select(g => (Row: g.OrderByDescending(r => r.Triangles).First(), Keys: g.Select(r => r.ResourceKey).Distinct().ToList())));
+        var listed = new Dictionary<(long, bool, TGI_Key), CcQueueItem>();
+        foreach (var i in Items)
         {
-            var existing = Items.FirstOrDefault(i => i.ItemId == row.MetaEntityId && (row.IsCas ? !i.IsObject && i.CasPart.Equals(row.ResourceKey) : i.IsObject));
+            foreach (var key in i.Keys) listed.TryAdd((i.ItemId, i.IsObject, key), i);
+        }
+        foreach (var (row, keys) in entries)
+        {
+            var existing = keys.Select(k => listed.GetValueOrDefault((row.MetaEntityId, !row.IsCas, k))).FirstOrDefault(i => i != null);
             if (existing != null) { first ??= existing; continue; }
-            var item = new CcQueueItem(new MeshReportRowViewModel(row)) { ObjectCount = objects };
+            var item = new CcQueueItem(new MeshReportRowViewModel(row), keys);
+            foreach (var key in keys) listed.TryAdd((item.ItemId, item.IsObject, key), item);
             item.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(CcQueueItem.WillSave)) RaiseListProperties();
             };
             added.Add(item);
+            _partlyListed.Add(item.ItemId);
             first ??= item;
         }
         if (added.Count > 0)
         {
-            var all = Items.Concat(added).OrderByDescending(i => i.Before).ToList();
-            Items.Clear();
-            foreach (var i in all) Items.Add(i);
+            // Heaviest first, with a package's entries together.
+            var all = Items.Concat(added).GroupBy(i => i.ItemId)
+                .OrderByDescending(g => g.Max(i => i.Before))
+                .SelectMany(g => g.OrderByDescending(i => i.Before))
+                .ToList();
+            EditList(() =>
+            {
+                Items.Clear();
+                foreach (var i in all) Items.Add(i);
+            });
             first = added.OrderByDescending(i => i.Before).First();
         }
         if (first != null && (added.Count > 0 || SelectedItem == null)) SelectItem(first);
@@ -475,8 +528,8 @@ public sealed partial class CcOptimizerViewModel : ObservableObject, IDisposable
                 if (found == null) { skipped++; continue; }
                 bool Wanted(MeshReportRow r) => only == null || only.Contains((r.MetaEntityId, r.ResourceKey));
                 var cas = found.Where(r => r.IsCas && Wanted(r)).ToList();
-                var objects = found.Where(r => !r.IsCas).ToList();
-                if (!objects.Any(Wanted)) objects.Clear();
+                var groups = found.Where(r => !r.IsCas && Wanted(r)).Select(r => r.MeshGroup).ToHashSet();
+                var objects = found.Where(r => !r.IsCas && groups.Contains(r.MeshGroup)).ToList();
                 if (cas.Count == 0 && objects.Count == 0) { skipped++; continue; }
                 rows.AddRange(cas);
                 rows.AddRange(objects);
@@ -496,6 +549,7 @@ public sealed partial class CcOptimizerViewModel : ObservableObject, IDisposable
             IsAdding = false;
         }
         AddRows(rows);
+        if (only == null) _partlyListed.ExceptWith(itemIds);
         if (skipped > 0) StatusMessage = L("optimizer.skipped_items", skipped);
     }
 
@@ -504,6 +558,11 @@ public sealed partial class CcOptimizerViewModel : ObservableObject, IDisposable
     {
         if (item == null || item == SelectedItem) return;
         foreach (var i in Items) i.IsSelected = i == item;
+        if (_packages.TryGetValue(item.ItemId, out var package) && !package.IsExpanded)
+        {
+            package.IsExpanded = true;
+            SyncListRows();
+        }
         SelectedItem = item;
         OnPropertyChanged(nameof(CanApplyToAll));
         _ = LoadAsync(item);
@@ -513,13 +572,120 @@ public sealed partial class CcOptimizerViewModel : ObservableObject, IDisposable
     private void RemoveItem(CcQueueItem? item)
     {
         if (item == null || !CanEditList) return;
-        int index = Items.IndexOf(item);
-        Items.Remove(item);
-        if (item == SelectedItem)
+        RemoveItems(new[] { item });
+    }
+
+    private void RemoveItems(IReadOnlyCollection<CcQueueItem> gone)
+    {
+        if (gone.Count == 0) return;
+        var set = gone.ToHashSet();
+        var selected = SelectedItem;
+        int index = selected == null ? -1 : Items.IndexOf(selected);
+        // Select the entry that takes the removed one's place.
+        var next = index < 0 ? null
+            : Items.Skip(index + 1).FirstOrDefault(i => !set.Contains(i)) ?? Items.Take(index).LastOrDefault(i => !set.Contains(i));
+        EditList(() =>
         {
-            ClearEditor();
-            SelectedItem = null;
-            if (Items.Count > 0) SelectItem(Items[Math.Min(index, Items.Count - 1)]);
+            var kept = Items.Where(i => !set.Contains(i)).ToList();
+            Items.Clear();
+            foreach (var i in kept) Items.Add(i);
+        });
+        foreach (long id in set.Select(i => i.ItemId)) _partlyListed.Add(id);
+        if (selected == null || !set.Contains(selected)) return;
+        selected.IsSelected = false;
+        ClearEditor();
+        SelectedItem = null;
+        if (next != null) SelectItem(next);
+    }
+
+    [RelayCommand]
+    private void RemovePackage(CcQueuePackage? package)
+    {
+        if (package == null || !CanEditList) return;
+        RemoveItems(Items.Where(i => i.ItemId == package.ItemId).ToList());
+    }
+
+    // For working on one thing of a merged package.
+    [RelayCommand]
+    private void KeepOnlyItem(CcQueueItem? item)
+    {
+        if (item == null || !CanEditList) return;
+        SelectItem(item);
+        RemoveItems(Items.Where(i => i.ItemId == item.ItemId && i != item).ToList());
+    }
+
+    [RelayCommand]
+    private void TogglePackage(CcQueuePackage? package)
+    {
+        if (package == null) return;
+        package.IsExpanded = !package.IsExpanded;
+        SyncListRows();
+    }
+
+    // What the list shows: Items, with a header above the entries of a package that has several.
+    public ObservableCollection<object> ListRows { get; } = new();
+    private readonly Dictionary<long, CcQueuePackage> _packages = new();
+    // Packages that may have more than is in the list, so they can be picked again.
+    private readonly HashSet<long> _partlyListed = new();
+    private bool _fillingList;
+
+    public bool IsPartlyListed(long itemId) => _partlyListed.Contains(itemId);
+
+    private void EditList(Action edit)
+    {
+        _fillingList = true;
+        try { edit(); }
+        finally { _fillingList = false; }
+        SyncListRows();
+        RaiseListProperties();
+    }
+
+    private void SyncListRows()
+    {
+        if (_fillingList) return;
+        var wanted = new List<object>();
+        var groups = Items.GroupBy(i => i.ItemId).ToList();
+        foreach (var g in groups)
+        {
+            var entries = g.ToList();
+            foreach (var i in entries) i.IsInPackage = entries.Count > 1;
+            if (entries.Count == 1)
+            {
+                _packages.Remove(g.Key);
+                wanted.Add(entries[0]);
+                continue;
+            }
+            if (!_packages.TryGetValue(g.Key, out var package)) _packages[g.Key] = package = new CcQueuePackage(g.Key, entries[0].FileName);
+            wanted.Add(package);
+            if (package.IsExpanded) wanted.AddRange(entries);
+        }
+        var ids = groups.Select(g => g.Key).ToHashSet();
+        foreach (long id in _packages.Keys.Where(id => !ids.Contains(id)).ToList()) _packages.Remove(id);
+
+        // Changed in place, so the list keeps its scroll position.
+        var keep = wanted.ToHashSet();
+        for (int i = ListRows.Count - 1; i >= 0; i--)
+        {
+            if (!keep.Contains(ListRows[i])) ListRows.RemoveAt(i);
+        }
+        for (int i = 0; i < wanted.Count; i++)
+        {
+            if (i < ListRows.Count && ReferenceEquals(ListRows[i], wanted[i])) continue;
+            int at = ListRows.IndexOf(wanted[i]);
+            if (at >= 0) ListRows.Move(at, i);
+            else ListRows.Insert(i, wanted[i]);
+        }
+        UpdatePackageCounts();
+    }
+
+    private void UpdatePackageCounts()
+    {
+        if (_packages.Count == 0) return;
+        foreach (var g in Items.GroupBy(i => i.ItemId))
+        {
+            if (!_packages.TryGetValue(g.Key, out var package)) continue;
+            package.Count = g.Count();
+            package.ToSave = g.Count(i => i.WillSave);
         }
     }
 
@@ -528,6 +694,7 @@ public sealed partial class CcOptimizerViewModel : ObservableObject, IDisposable
     {
         if (!CanEditList) return;
         Items.Clear();
+        _partlyListed.Clear();
         ClearEditor();
         SelectedItem = null;
         StatusMessage = null;
@@ -537,7 +704,7 @@ public sealed partial class CcOptimizerViewModel : ObservableObject, IDisposable
     private void RemoveSaved()
     {
         if (!CanEditList) return;
-        foreach (var item in Items.Where(i => i.IsSaved).ToList()) RemoveItem(item);
+        RemoveItems(Items.Where(i => i.IsSaved).ToList());
     }
 
     [RelayCommand]
@@ -569,7 +736,7 @@ public sealed partial class CcOptimizerViewModel : ObservableObject, IDisposable
             var (analysis, presets) = await Task.Run(() =>
             {
                 inspection.UseOriginals(MeshBackupStore.ValidOriginals(item.ItemId, inspection));
-                var a = CcOptimizerService.Analyse(inspection, item.CasPart, _cts.Token);
+                var a = CcOptimizerService.Analyse(inspection, item.Keys, _cts.Token);
                 return (a, a.ReadPresets(inspection));
             }, _cts.Token);
             if (_cts.IsCancellationRequested || load != _loadVersion) { inspection.Dispose(); return; }
@@ -1007,18 +1174,38 @@ public sealed partial class CcOptimizerViewModel : ObservableObject, IDisposable
             using var scope = App.Services?.CreateScope();
             var service = scope?.ServiceProvider.GetRequiredService<CcOptimizerService>()
                 ?? throw new InvalidOperationException("Services are not available");
-            for (int n = 0; n < targets.Count; n++)
+            // A package is written once, with everything of it that is being saved.
+            int done = 0;
+            foreach (var package in targets.GroupBy(i => i.ItemId))
             {
-                var item = targets[n];
-                ProgressText = L("optimizer.saving_progress", n + 1, targets.Count, item.Title);
+                var items = package.ToList();
+                var jobs = items.Select(i => new CcOptimizerService.Job { Keys = i.Keys, Configure = i.ApplyTo }).ToList();
+                int start = done;
+                done += items.Count;
                 try
                 {
-                    await service.OptimizeAsync(item.ItemId, item.CasPart, item.ApplyTo, _cts.Token);
-                    item.MarkSaved();
-                    item.Problem = null;
-                    savedIds.Add(item.ItemId);
-                    saved++;
-                    if (!item.IsVault) needsRebuild = true;
+                    ProgressText = L("optimizer.saving_progress", start + 1, targets.Count, items[0].Title);
+                    var progress = new Progress<int>(n =>
+                    {
+                        if (IsSaving && start + n < targets.Count && n < items.Count) ProgressText = L("optimizer.saving_progress", start + n + 1, targets.Count, items[n].Title);
+                    });
+                    await service.OptimizeAsync(package.Key, jobs, progress, _cts.Token);
+                    for (int n = 0; n < items.Count; n++)
+                    {
+                        var item = items[n];
+                        if (jobs[n].Error is { } error)
+                        {
+                            AppLogger.LogError($"CC optimizer could not save {item.Title} of item {item.ItemId}", error, "CcOptimizerViewModel");
+                            item.Problem = L("optimizer.save_failed_short");
+                            failed++;
+                            continue;
+                        }
+                        item.MarkSaved();
+                        item.Problem = null;
+                        savedIds.Add(item.ItemId);
+                        saved++;
+                        if (!item.IsVault) needsRebuild = true;
+                    }
                 }
                 catch (GameRunningException)
                 {
@@ -1031,9 +1218,9 @@ public sealed partial class CcOptimizerViewModel : ObservableObject, IDisposable
                 }
                 catch (Exception ex)
                 {
-                    AppLogger.LogError($"CC optimizer could not save item {item.ItemId}", ex, "CcOptimizerViewModel");
-                    item.Problem = L("optimizer.save_failed_short");
-                    failed++;
+                    AppLogger.LogError($"CC optimizer could not save item {package.Key}", ex, "CcOptimizerViewModel");
+                    foreach (var item in items) item.Problem = L("optimizer.save_failed_short");
+                    failed += items.Count;
                 }
             }
         }

@@ -18,7 +18,7 @@ public partial class HealthViewModel
 {
     public CcOptimizerViewModel Optimizer { get; } = new();
 
-    // Counted like the optimizer list: each CAS part, and each package's objects as one.
+    // Counted like the optimizer list: each CAS part, and objects sharing meshes as one.
     public int VeryHeavyCount => OptimizerEntries(OptimizerRows.Where(r => r.IsVeryHeavy));
     public int HeavyCount => OptimizerEntries(OptimizerRows.Where(r => r.IsHeavyOrWorse));
 
@@ -35,7 +35,7 @@ public partial class HealthViewModel
     private static int OptimizerEntries(IEnumerable<MeshReportRowViewModel> rows)
     {
         var list = rows.ToList();
-        return list.Count(r => r.IsCas) + list.Where(r => !r.IsCas).Select(r => r.Model.MetaEntityId).Distinct().Count();
+        return list.Count(r => r.IsCas) + list.Where(r => !r.IsCas).Select(r => (r.Model.MetaEntityId, r.Model.MeshGroup)).Distinct().Count();
     }
 
     private void RaiseOptimizerCounts()
@@ -82,11 +82,12 @@ public partial class HealthViewModel
     public void OpenInOptimizer(IEnumerable<MeshReportRow> rows)
     {
         var list = rows.ToList();
-        var objectItems = list.Where(r => !r.IsCas).Select(r => r.MetaEntityId).ToHashSet();
-        var withPackages = list.Where(r => r.IsCas)
-            .Concat(_allMeshRows.Select(r => r.Model).Where(r => !r.IsCas && objectItems.Contains(r.MetaEntityId)))
+        // Objects come with the ones that share their meshes.
+        var groups = list.Where(r => !r.IsCas).Select(r => (r.MetaEntityId, r.MeshGroup)).ToHashSet();
+        var withVariants = list.Where(r => r.IsCas)
+            .Concat(_allMeshRows.Select(r => r.Model).Where(r => !r.IsCas && groups.Contains((r.MetaEntityId, r.MeshGroup))))
             .Concat(list.Where(r => !r.IsCas));
-        Optimizer.AddRows(withPackages);
+        Optimizer.AddRows(withVariants);
         SelectSection("Optimizer");
     }
 
@@ -119,7 +120,7 @@ public partial class HealthViewModel
                 sets = await db.SetsEntities.AsNoTracking().ToListAsync();
                 modsFolders = PlumbobForge.Backend.Configuration.ModsFolderSupport.IsEnabled ? await db.ModsFolders.AsNoTracking().ToListAsync() : new();
             }
-            var existing = Optimizer.Items.Select(i => i.ItemId).Distinct().ToDictionary(id => id, _ => true);
+            var existing = Optimizer.Items.Select(i => i.ItemId).Distinct().Where(id => !Optimizer.IsPartlyListed(id)).ToDictionary(id => id, _ => true);
             var picked = await DialogHelper.ShowConfigItemPickerAsync(true, string.Empty, sets, existing, forOptimizer: true, modsFolders: modsFolders);
             if (picked.Count > 0) await Optimizer.AddItemsAsync(picked);
         }

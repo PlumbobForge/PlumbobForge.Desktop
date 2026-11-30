@@ -28,6 +28,8 @@ public sealed partial class CcOptimizedEntry : ObservableObject
     public DateTime OptimizedAt { get; }
     public string FullPath { get; }
     public int ChangedCount { get; }
+    // What was changed; in a merged package that may be a few things out of many.
+    public IReadOnlyList<MeshReportRow> ChangedRows { get; }
     public int Before { get; }
     public int After { get; }
 
@@ -59,6 +61,7 @@ public sealed partial class CcOptimizedEntry : ObservableObject
         FullPath = fullPath;
         Rows = rows;
         var changed = rows.Where(r => r.TrianglesBefore is int b && b != r.Triangles).ToList();
+        ChangedRows = changed;
         ChangedCount = changed.Count;
         Before = changed.Sum(r => r.TrianglesBefore ?? 0);
         After = changed.Sum(r => r.Triangles);
@@ -266,9 +269,12 @@ public sealed partial class CcOptimizerViewModel
     {
         if (entry == null || !CanEditList) return;
         ShowHistory = false;
-        await AddItemsAsync(new[] { entry.ItemId });
+        // Only what was optimized, not everything else in the package.
+        var changed = entry.ChangedRows.Select(r => (r.MetaEntityId, r.ResourceKey)).ToHashSet();
+        await AddItemsAsync(new[] { entry.ItemId }, changed.Count > 0 ? changed : null);
         // Already in the list: adding it again does not select it.
-        var queued = Items.FirstOrDefault(i => i.ItemId == entry.ItemId);
+        var queued = Items.FirstOrDefault(i => i.ItemId == entry.ItemId && changed.Any(c => i.Keys.Contains(c.ResourceKey)))
+            ?? Items.FirstOrDefault(i => i.ItemId == entry.ItemId);
         if (queued != null) SelectItem(queued);
     }
 

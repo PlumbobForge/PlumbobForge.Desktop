@@ -35,6 +35,9 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Cursor" Value="Hand"/>
         </Style>
+        <Style Selector="Button.queue-row.in-package">
+            <Setter Property="Padding" Value="22,8,8,8"/>
+        </Style>
         <Style Selector="Button.queue-row:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource BgCardAlt}"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
@@ -125,27 +128,55 @@
                     <TextBlock Classes="hint" Text="{loc:Loc 'optimizer.list_empty'}" IsVisible="{Binding IsListEmpty}" Margin="18,6,18,0" TextAlignment="Center"/>
 
                     <ScrollViewer HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasItems}">
-                        <ItemsControl ItemsSource="{Binding Items}" Margin="8,0,8,10">
+                        <ItemsControl x:Name="QueueList" ItemsSource="{Binding ListRows}" Margin="8,0,8,10">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
                                     <VirtualizingStackPanel/>
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
+                            <ItemsControl.DataTemplates>
+                                <!-- A package with several entries -->
+                                <DataTemplate x:DataType="vm:CcQueuePackage">
+                                    <Button Classes="queue-row" Margin="0,4,0,2" Padding="6,6,8,6" ContextRequested="OnPackageContextRequested"
+                                            Command="{Binding $parent[UserControl].((vm:CcOptimizerViewModel)DataContext).TogglePackageCommand}" CommandParameter="{Binding}">
+                                        <Button.ContextMenu><ContextMenu/></Button.ContextMenu>
+                                        <Grid ColumnDefinitions="Auto, *, Auto">
+                                            <Panel Margin="0,0,8,0" VerticalAlignment="Center">
+                                                <icon:PackIconBoxIcons Kind="RegularChevronDown" Width="14" Height="14" Foreground="{DynamicResource TextMuted}" IsVisible="{Binding IsExpanded}"/>
+                                                <icon:PackIconBoxIcons Kind="RegularChevronRight" Width="14" Height="14" Foreground="{DynamicResource TextMuted}" IsVisible="{Binding !IsExpanded}"/>
+                                            </Panel>
+                                            <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding FileName}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMain}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FileName}"/>
+                                                <TextBlock Text="{Binding CountText}" FontSize="11" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                            <Button Grid.Column="2" Classes="row-remove" VerticalAlignment="Center" Margin="4,0,0,0"
+                                                    Command="{Binding $parent[UserControl].((vm:CcOptimizerViewModel)DataContext).RemovePackageCommand}" CommandParameter="{Binding}"
+                                                    ToolTip.Tip="{loc:Loc 'optimizer.remove_package'}">
+                                                <icon:PackIconBoxIcons Kind="RegularX" Width="12" Height="12" Foreground="{DynamicResource TextMuted}"/>
+                                            </Button>
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
                                 <DataTemplate x:DataType="vm:CcQueueItem">
-                                    <Button Classes="queue-row" Classes.selected="{Binding IsSelected}" Margin="0,0,0,2"
+                                    <Button Classes="queue-row" Classes.selected="{Binding IsSelected}" Classes.in-package="{Binding IsInPackage}" Margin="0,0,0,2" ContextRequested="OnItemContextRequested"
                                             Command="{Binding $parent[UserControl].((vm:CcOptimizerViewModel)DataContext).SelectItemCommand}" CommandParameter="{Binding}">
+                                        <Button.ContextMenu><ContextMenu/></Button.ContextMenu>
                                         <Grid ColumnDefinitions="Auto, *, Auto">
                                             <Border Width="38" Height="38" CornerRadius="7" ClipToBounds="True" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
                                                     VerticalAlignment="Center" Margin="0,0,10,0">
                                                 <Panel>
-                                                    <icon:PackIconBoxIcons Kind="RegularHanger" Width="16" Height="16" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Row.ShowKindIcon}"/>
+                                                    <Panel IsVisible="{Binding Row.ShowKindIcon}">
+                                                        <icon:PackIconBoxIcons Kind="RegularHanger" Width="16" Height="16" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Row.IsCas}"/>
+                                                        <icon:PackIconBoxIcons Kind="RegularChair" Width="16" Height="16" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Row.IsBuildBuy}"/>
+                                                    </Panel>
                                                     <Image Source="{Binding Row.Thumbnail}" Stretch="UniformToFill" IsVisible="{Binding !Row.ShowKindIcon}"/>
                                                 </Panel>
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMain}" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Text="{Binding FileName}" FontSize="10.5" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                                                <!-- Names in a merged package often share a long beginning, so they get two lines -->
+                                                <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMain}" TextTrimming="CharacterEllipsis" TextWrapping="{Binding IsInPackage, Converter={x:Static vm:CcOptimizerViewModel.WrapIfTrue}}" MaxLines="2" ToolTip.Tip="{Binding Title}"/>
+                                                <TextBlock Text="{Binding FileName}" FontSize="10.5" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" IsVisible="{Binding !IsInPackage}"/>
+                                                <TextBlock Text="{Binding Row.Subtitle}" FontSize="10.5" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" IsVisible="{Binding ShowSubtitle}"/>
                                                 <Grid ColumnDefinitions="Auto, *" Margin="0,2,0,0">
                                                     <TextBlock Text="{Binding CountText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMain}" VerticalAlignment="Center"/>
                                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" Margin="10,0,0,0">
@@ -163,7 +194,7 @@
                                         </Grid>
                                     </Button>
                                 </DataTemplate>
-                            </ItemsControl.ItemTemplate>
+                            </ItemsControl.DataTemplates>
                         </ItemsControl>
                     </ScrollViewer>
                 </Panel>
