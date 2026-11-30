@@ -4,6 +4,14 @@
   // Up to 5 bullets are shown, so skipped versions are merged newest first.
   "versions": [
     {
+      "version": "1.1.10",
+      "highlights": [
+        "**CC Optimizer:** Better support for merged packages: each item inside gets its own entry, so you can optimize just the ones you want",
+        "**Rebuild by default:** A new Accessibility toggle makes Rebuild the default button, for when you start the game yourself",
+        "**Bug fixes:** The loading overlay no longer flashes twice on startup or shows after every delete"
+      ]
+    },
+    {
       "version": "1.1.9",
       "highlights": [
         "**Files in use:** Deleting or moving an item that's open somewhere now tells you where it's open instead of blaming the game",
