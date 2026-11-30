@@ -37,9 +37,8 @@ public partial class ContentManagerViewModel
         AppLogger.LogWarning($"{item.FileName} was in set {item.Entity.SetsEntityId?.ToString() ?? "none"}, which the sidebar doesn't show; moved to Default", null, "ContentManagerViewModel");
         var meta = await _db.MetaEntities.FirstOrDefaultAsync(m => m.Id == id);
         if (meta != null) meta.SetsEntityId = defaultSet.Id;
-        var tracked = await _db.SetsEntities.FirstOrDefaultAsync(s => s.Id == defaultSet.Id);
-        if (tracked != null) tracked.Dirty = true;
         await _db.SaveChangesAsync();
+        await SetDirtyTracker.MarkDirtyAsync(_db, new[] { defaultSet.Id });
         item.Entity.SetsEntityId = defaultSet.Id;
         RecalculateSetCounts();
         NotifyDirtyStateChanged();

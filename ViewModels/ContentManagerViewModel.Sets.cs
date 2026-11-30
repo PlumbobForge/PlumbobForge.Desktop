@@ -435,6 +435,7 @@ public partial class ContentManagerViewModel
             .ToListAsync();
 
         bool anyModified = false;
+        await SetDirtyTracker.RefreshTrackedSetsAsync(_db);
         foreach (var setId in idsList)
         {
             var entity = await _db.SetsEntities.FindAsync(setId);
@@ -631,6 +632,7 @@ public partial class ContentManagerViewModel
     {
         if (setNode == null || !setNode.Id.HasValue || setNode.IsDefault) return;
 
+        await SetDirtyTracker.RefreshTrackedSetsAsync(_db);
         var setEntity = await _db.SetsEntities.FindAsync(setNode.Id.Value);
         if (setEntity == null) return;
 
@@ -910,10 +912,7 @@ public partial class ContentManagerViewModel
                         }
                     }
 
-                    if (defaultSet != null)
-                    {
-                        defaultSet.Dirty = true;
-                    }
+                    if (defaultSet != null) await SetDirtyTracker.MarkDirtyAsync(_db, new[] { defaultSet.Id });
                 }
 
                 _db.SetsEntities.Remove(setEntity);

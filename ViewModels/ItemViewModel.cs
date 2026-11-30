@@ -373,6 +373,17 @@ public partial class ItemViewModel : ObservableObject
         OnPropertyChanged(nameof(Note));
     }
 
+    private static readonly System.Reflection.PropertyInfo[] EntityValues = typeof(MetaEntity).GetProperties()
+        .Where(p => p.CanWrite && (p.PropertyType.IsValueType || p.PropertyType == typeof(string))).ToArray();
+
+    // Whether a reload can keep this card as it is. One without a thumbnail, or whose thumbnail is gone, starts over.
+    internal bool ShowsAlready(MetaEntity now)
+    {
+        if (_hasNoThumbnail || (_cachedThumbnailPath != null && !File.Exists(_cachedThumbnailPath))) return false;
+        static object? Value(System.Reflection.PropertyInfo p, MetaEntity e) => p.GetValue(e) is var v && v is "" ? null : v;
+        return EntityValues.All(p => Equals(Value(p, _entity), Value(p, now)));
+    }
+
     public void UpdateFromEntity(MetaEntity entity)
     {
         _entity = entity;

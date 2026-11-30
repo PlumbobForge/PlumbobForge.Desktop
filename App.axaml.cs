@@ -274,9 +274,10 @@ public partial class App : Application
                     var contentVm = Services?.GetService<ContentManagerViewModel>();
                     if (contentVm != null)
                     {
+                        // The library is already on screen; what the scans found is swapped in without the loading overlay.
                         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
                         {
-                            await contentVm.LoadDataAsync();
+                            await contentVm.LoadDataAsync(quiet: true);
                         });
                     }
                 }

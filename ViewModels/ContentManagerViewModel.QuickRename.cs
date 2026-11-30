@@ -83,6 +83,7 @@ public partial class ContentManagerViewModel
     private async Task<string?> RenameSetInlineAsync(SetNodeViewModel node, string newName)
     {
         if (!node.Id.HasValue || node.IsDefault) return null;
+        await SetDirtyTracker.RefreshTrackedSetsAsync(_db);
         var setEntity = await _db.SetsEntities.FindAsync(node.Id.Value);
         if (setEntity == null) return null;
         // Customize treats a change of case only as no change; so does this.

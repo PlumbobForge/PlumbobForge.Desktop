@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
 using PlumbobForge.Desktop.Views.Dialogs;
 
 namespace PlumbobForge.Desktop.ViewModels;
@@ -18,6 +19,12 @@ public partial class ContentManagerViewModel
     public bool IsDeletePending(ItemViewModel item) =>
         _pendingDeleteItemIds.Contains(item.Entity.Id) ||
         (item.Entity.SetsEntityId is long setId && _pendingDeleteSetItems.Contains(setId));
+
+    // Library items on their way out are still in their set's cache, so a rebuild is due once they go.
+    private readonly HashSet<long> _pendingRebuildIds = new();
+    public bool HasPendingLibraryDelete => _pendingRebuildIds.Count > 0;
+
+    private static void RefreshRebuildButton() => _ = App.Services?.GetService<MainViewModel>()?.RefreshDirtyStateAsync();
 
     public bool IsSetDeletePending(long setId) => _pendingDeleteSetIds.Contains(setId);
 
@@ -74,13 +81,17 @@ public partial class ContentManagerViewModel
         if (list.Count == 0) return;
         var ids = list.Select(i => i.Entity.Id).ToList();
         foreach (var id in ids) _pendingDeleteItemIds.Add(id);
+        _pendingRebuildIds.UnionWith(list.Where(i => !i.Entity.IsModsItem && !i.Entity.IsVaultManaged && i.Entity.SetsEntityId.HasValue).Select(i => i.Entity.Id));
         string message = string.Format(L("library.toast_deleted"), ItemsPhrase(list));
         HideItems(list);
+        RefreshRebuildButton();
 
         HoldDelete(message,
             undo: () =>
             {
                 foreach (var id in ids) _pendingDeleteItemIds.Remove(id);
+                _pendingRebuildIds.ExceptWith(ids);
+                RefreshRebuildButton();
                 ShowItemsAgain(list);
                 return Task.CompletedTask;
             },
@@ -96,6 +107,10 @@ public partial class ContentManagerViewModel
                 finally
                 {
                     foreach (var id in ids) _pendingDeleteItemIds.Remove(id);
+                    _pendingRebuildIds.ExceptWith(ids);
+                    // A reload under way may have read the rows before they went.
+                    if (_isDataLoading) _reloadWanted = true;
+                    RefreshRebuildButton();
                 }
             });
     }

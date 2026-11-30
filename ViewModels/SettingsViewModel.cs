@@ -654,13 +654,7 @@ public partial class SettingsViewModel : ObservableObject
     {
         try
         {
-            var sets = await _db.SetsEntities.ToListAsync();
-            foreach (var set in sets)
-            {
-                set.CachedHash = null;
-                set.Dirty = true;
-            }
-            await _db.SaveChangesAsync();
+            await SetDirtyTracker.MarkAllDirtyAsync(_db, forgetHashes: true);
             _ = App.Services?.GetService<MainViewModel>()?.RefreshDirtyStateAsync();
         }
         catch { }

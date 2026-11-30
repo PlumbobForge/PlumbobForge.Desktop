@@ -400,7 +400,7 @@ public partial class MainViewModel : ObservableObject
             await RefreshActiveConfigNameAsync(db);
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
-                HasDirtySets = dirty;
+                HasDirtySets = dirty || (!vaultActive && ContentManagerVm.HasPendingLibraryDelete);
                 IsVaultActive = vaultActive;
             });
         }

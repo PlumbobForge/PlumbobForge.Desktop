@@ -673,8 +673,10 @@ public partial class ContentManagerViewModel
         ApplyFilter();
     }
 
-    public void ApplyFilter()
+    // keepIfSame: the same items in the same order stay as they are, so the list doesn't move.
+    public void ApplyFilter(bool keepIfSame = false)
     {
+        if (_isQuietReload) return;
         var query = Items.AsEnumerable();
 
         if (SelectedSetNode != null && (SelectedSetNode.IsSmartSet || SelectedSetNode.IsSmartHeader))
@@ -733,6 +735,12 @@ public partial class ContentManagerViewModel
         }
 
         _allMatchingItems = newMatchingList;
+        if (keepIfSame && newMatchingList.SequenceEqual(FilteredItems))
+        {
+            RecountSmartSets();
+            return;
+        }
+
         FilteredItems.ReplaceAll(_allMatchingItems);
         RebuildRows();
         RecountSmartSets();

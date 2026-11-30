@@ -283,7 +283,7 @@ public partial class ContentManagerViewModel : ObservableObject
             {
                 await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
                 {
-                    await LoadDataAsync();
+                    await LoadDataAsync(quiet: true);
                 });
             }
         });
@@ -614,104 +614,110 @@ public partial class ContentManagerViewModel : ObservableObject
         return ok;
     }
 
-    public async Task LoadDataAsync()
+    private bool _hasLoadedOnce;
+    private bool _reloadWanted;
+
+    // quiet: a reload nobody asked for (the startup scan, the folder watchers, after a delete). It shows no loading
+    // overlay, keeps the selection and swaps everything in one go. The first load always shows the overlay.
+    public async Task LoadDataAsync(bool quiet = false)
     {
-        if (_isDataLoading) return;
+        // The load under way may have read the database before what this one is about.
+        if (_isDataLoading) { _reloadWanted = true; return; }
         _isDataLoading = true;
-        IsLoading = true;
+        bool overlay = !quiet || !_hasLoadedOnce;
+        if (overlay) IsLoading = true;
         IsModsOnly = PlumbobForge.Backend.Configuration.ModsFolderSupport.ModsOnly;
         try
         {
-            // 1. Instant: Load & build Set hierarchy first
-            using var scope = App.Services?.CreateScope();
-            var db = scope != null ? scope.ServiceProvider.GetRequiredService<AppDbContext>() : _db;
-            var setsList = await db.SetsEntities.AsNoTracking().ToListAsync();
-
-            FlatSets.Clear();
-            foreach (var set in setsList)
+            do
             {
-                FlatSets.Add(set);
+                _reloadWanted = false;
+                await LoadDataCoreAsync(quiet: !overlay);
+                _hasLoadedOnce = true;
+                if (overlay) IsLoading = false;
+                overlay = false;
             }
+            while (_reloadWanted);
+        }
+        finally
+        {
+            _isDataLoading = false;
+            if (overlay) IsLoading = false;
+        }
+    }
 
-            var modsSelectionBefore = SelectedSetNode?.IsModsNode == true ? SelectedSetNode : null;
-            var treeState = CaptureSetTreeState();
-            RootSets.Clear();
-            var allItemsNode = new SetNodeViewModel(LocalizationManager.Instance.GetString("library.all_items"), null);
-            RootSets.Add(allItemsNode);
-            var favoritesNode = new SetNodeViewModel(LocalizationManager.Instance.GetString("library.favorites"), null)
-            {
-                IsFavorites = true,
-                Icon = "SolidStar",
-                Color = "#f59e0b"
-            };
-            RootSets.Add(favoritesNode);
+    private async Task LoadDataCoreAsync(bool quiet)
+    {
+        using var scope = App.Services?.CreateScope();
+        var db = scope != null ? scope.ServiceProvider.GetRequiredService<AppDbContext>() : _db;
+        var setsList = await db.SetsEntities.AsNoTracking().ToListAsync();
 
-            var nodeMap = setsList.ToDictionary(s => s.Id, s => new SetNodeViewModel(s));
-            var reachesTop = SetsReachingTop(setsList);
-            foreach (var set in setsList)
-            {
-                var node = nodeMap[set.Id];
-                if (set.ParentSetsEntityId.HasValue && reachesTop.Contains(set.Id) && nodeMap.TryGetValue(set.ParentSetsEntityId.Value, out var parentNode))
-                {
-                    parentNode.Children.Add(node);
-                }
-                else
-                {
-                    RootSets.Add(node);
-                }
-            }
-
-            RestoreSetExpansion(RootSets, treeState);
-            SortSetsTree();
-
-            // A reload keeps whatever was selected; the first load goes back to the set saved with the UI state.
-            SetNodeViewModel? targetNode = RestoredSelection(treeState, favoritesNode);
-            if (targetNode == null && treeState.Selected == null && _savedSetId.HasValue)
-            {
-                targetNode = FindNodeById(RootSets, _savedSetId.Value);
-            }
-            SelectedSetNode = targetNode ?? allItemsNode;
-            // Mark the restored set (and the rest of a multi-selection) selected too, or the sidebar shows no
-            // highlight until it is clicked.
-            ApplyRestoredSelection(treeState);
-
-            // 2. Allow UI frame to render window, header, and loading animation on screen
+        SetNodeViewModel? modsSelectionBefore = null;
+        (SetNodeViewModel AllItems, SetNodeViewModel Favorites)? roots = null;
+        if (!quiet)
+        {
+            // The sets show at once, then the window, header and loading animation get a frame before the items load.
+            modsSelectionBefore = SelectedSetNode?.IsModsNode == true ? SelectedSetNode : null;
+            roots = BuildSetTree(setsList);
             await Task.Delay(150);
+        }
 
-            _modsFolders = await LoadModsFoldersAsync(db);
+        var modsFolders = await LoadModsFoldersAsync(db);
+        // Cards of items that did not change are kept, with their thumbnails.
+        var known = new Dictionary<long, ItemViewModel>();
+        if (quiet)
+        {
+            foreach (var item in Items) known[item.Entity.Id] = item;
+        }
 
-            // 3. Background: Load items from database off the UI thread
-            var (items, counts, totalCount) = await Task.Run(async () =>
+        // Items are read off the UI thread.
+        var (items, counts, totalCount, optimized) = await Task.Run(async () =>
+        {
+            using var itemScope = App.Services?.CreateScope();
+            var itemDb = itemScope != null ? itemScope.ServiceProvider.GetRequiredService<AppDbContext>() : _db;
+            // Mods folder files are items too; MetaEntities leaves them out.
+            var itemsList = await itemDb.AllMetaEntities.AsNoTracking().ToListAsync();
+            _thumbnailService.RefreshStalePreviews(itemsList);
+
+            var itemVms = new List<ItemViewModel>(itemsList.Count);
+            var itemCounts = new Dictionary<long, int>();
+            var optimizedAt = OptimizedItemsSafe();
+
+            foreach (var item in itemsList)
             {
-                using var scope = App.Services?.CreateScope();
-                var db = scope != null ? scope.ServiceProvider.GetRequiredService<AppDbContext>() : _db;
-                // Mods folder files are items too; MetaEntities leaves them out.
-                var itemsList = await db.AllMetaEntities.AsNoTracking().ToListAsync();
-                _thumbnailService.RefreshStalePreviews(itemsList);
-
-                var itemVms = new List<ItemViewModel>(itemsList.Count);
-                var itemCounts = new Dictionary<long, int>();
-                var optimized = OptimizedItemsSafe();
-
-                foreach (var item in itemsList)
+                itemVms.Add(known.TryGetValue(item.Id, out var had) && had.ShowsAlready(item) ? had : new ItemViewModel(item));
+                if (item.SetsEntityId.HasValue)
                 {
-                    var vm = new ItemViewModel(item)
-                    {
-                        OnSelectionChanged = UpdateSelectionState,
-                        OptimizedAt = optimized.TryGetValue(item.Id, out var at) ? at : null
-                    };
-                    itemVms.Add(vm);
-
-                    if (item.SetsEntityId.HasValue)
-                    {
-                        itemCounts[item.SetsEntityId.Value] = itemCounts.GetValueOrDefault(item.SetsEntityId.Value, 0) + 1;
-                    }
+                    itemCounts[item.SetsEntityId.Value] = itemCounts.GetValueOrDefault(item.SetsEntityId.Value, 0) + 1;
                 }
+            }
 
-                return (itemVms, itemCounts, itemsList.Count);
-            });
+            return (itemVms, itemCounts, itemsList.Count, optimizedAt);
+        });
 
-            // 3. UI Thread: Populate items collection and apply initial view
+        // From here on nothing is awaited, so a quiet reload shows up as one change.
+        _modsFolders = modsFolders;
+        var selectedIds = quiet ? Items.Where(i => i.IsSelected).Select(i => i.Entity.Id).ToHashSet() : new HashSet<long>();
+        foreach (var item in items)
+        {
+            item.OptimizedAt = optimized.TryGetValue(item.Entity.Id, out var at) ? at : null;
+            // A kept card has its selection already.
+            if (item.OnSelectionChanged != null) continue;
+            item.IsSelected = selectedIds.Contains(item.Entity.Id);
+            item.OnSelectionChanged = UpdateSelectionState;
+        }
+
+        _isQuietReload = quiet;
+        try
+        {
+            var offNodes = quiet ? OffNodeKeys() : new HashSet<(bool, long)>();
+            if (quiet)
+            {
+                modsSelectionBefore = SelectedSetNode?.IsModsNode == true ? SelectedSetNode : null;
+                roots = BuildSetTree(setsList);
+            }
+            var (allItemsNode, favoritesNode) = roots!.Value;
+
             allItemsNode.ItemCount = totalCount;
             favoritesNode.ItemCount = items.Count(i => i.IsFavorite);
             foreach (var rootNode in RootSets)
@@ -725,35 +731,102 @@ public partial class ContentManagerViewModel : ObservableObject
             // Items waiting behind an Undo toast stay out of the list until the delete runs or is undone.
             bool anyPending = items.Any(IsDeletePending);
             if (anyPending) items = items.Where(i => !IsDeletePending(i)).ToList();
-            Items.ReplaceAll(items);
+            if (!quiet || !items.SequenceEqual(Items)) Items.ReplaceAll(items);
             if (anyPending) RecalculateSetCounts();
             PlaceModsNode(items.Any(i => i.Entity.IsModsItem), modsSelectionBefore);
+            RestoreOffNodes(offNodes);
             _ = RefreshConfigurationStateAsync();
             RecalculateModsCounts();
 
             UpdateSelectionState();
-            ApplyFilter();
-            NotifyDirtyStateChanged();
-
-            if (_pendingNavigateToItem.HasValue)
-            {
-                var pending = _pendingNavigateToItem.Value;
-                _pendingNavigateToItem = null;
-                if (pending.setId.HasValue)
-                {
-                    SelectSetById(pending.setId.Value, pending.itemId);
-                }
-                else
-                {
-                    SelectAllItemsAndSelectItem(pending.itemId);
-                }
-            }
         }
         finally
         {
-            _isDataLoading = false;
-            IsLoading = false;
+            _isQuietReload = false;
         }
+        ApplyFilter(keepIfSame: quiet);
+        NotifyDirtyStateChanged();
+
+        if (_pendingNavigateToItem.HasValue)
+        {
+            var pending = _pendingNavigateToItem.Value;
+            _pendingNavigateToItem = null;
+            if (pending.setId.HasValue)
+            {
+                SelectSetById(pending.setId.Value, pending.itemId);
+            }
+            else
+            {
+                SelectAllItemsAndSelectItem(pending.itemId);
+            }
+        }
+    }
+
+    // Set while a quiet reload rebuilds the tree: the list is filtered once, at the end.
+    private bool _isQuietReload;
+
+    private HashSet<(bool Mods, long Id)> OffNodeKeys() => AllSetNodes(RootSets).Where(n => n.IsOffInConfiguration)
+        .Select(n => n.ModsFolder != null ? (true, n.ModsFolder.Id) : (false, n.Id ?? 0)).ToHashSet();
+
+    // Until RefreshConfigurationStateAsync has read it again, so sets that are off don't flash as on.
+    private void RestoreOffNodes(HashSet<(bool Mods, long Id)> off)
+    {
+        if (off.Count == 0) return;
+        foreach (var node in AllSetNodes(RootSets))
+        {
+            if (node.CanToggleInConfiguration && off.Contains(node.ModsFolder != null ? (true, node.ModsFolder.Id) : (false, node.Id ?? 0))) node.IsOffInConfiguration = true;
+        }
+    }
+
+    private (SetNodeViewModel AllItems, SetNodeViewModel Favorites) BuildSetTree(List<PlumbobForge.Backend.Database.SetsEntity> setsList)
+    {
+        FlatSets.Clear();
+        foreach (var set in setsList)
+        {
+            FlatSets.Add(set);
+        }
+
+        var treeState = CaptureSetTreeState();
+        RootSets.Clear();
+        var allItemsNode = new SetNodeViewModel(LocalizationManager.Instance.GetString("library.all_items"), null);
+        RootSets.Add(allItemsNode);
+        var favoritesNode = new SetNodeViewModel(LocalizationManager.Instance.GetString("library.favorites"), null)
+        {
+            IsFavorites = true,
+            Icon = "SolidStar",
+            Color = "#f59e0b"
+        };
+        RootSets.Add(favoritesNode);
+
+        var nodeMap = setsList.ToDictionary(s => s.Id, s => new SetNodeViewModel(s));
+        var reachesTop = SetsReachingTop(setsList);
+        foreach (var set in setsList)
+        {
+            var node = nodeMap[set.Id];
+            if (set.ParentSetsEntityId.HasValue && reachesTop.Contains(set.Id) && nodeMap.TryGetValue(set.ParentSetsEntityId.Value, out var parentNode))
+            {
+                parentNode.Children.Add(node);
+            }
+            else
+            {
+                RootSets.Add(node);
+            }
+        }
+
+        RestoreSetExpansion(RootSets, treeState);
+        SortSetsTree();
+
+        // A reload keeps whatever was selected; the first load goes back to the set saved with the UI state.
+        SetNodeViewModel? targetNode = RestoredSelection(treeState, favoritesNode);
+        if (targetNode == null && treeState.Selected == null && _savedSetId.HasValue)
+        {
+            targetNode = FindNodeById(RootSets, _savedSetId.Value);
+        }
+        SelectedSetNode = targetNode ?? allItemsNode;
+        // Mark the restored set (and the rest of a multi-selection) selected too, or the sidebar shows no
+        // highlight until it is clicked.
+        ApplyRestoredSelection(treeState);
+        return (allItemsNode, favoritesNode);
     }
 
     public void NotifyDirtyStateChanged()
@@ -845,6 +918,7 @@ public partial class ContentManagerViewModel : ObservableObject
             // Dropped on a Mods folder (or the Mods Folder node: Mods/Packages), the files go into the Mods folder.
             long? targetModsFolderId = SelectedSetNode?.ModsFolder?.Id
                 ?? (SelectedSetNode?.IsModsRoot == true ? DefaultModsImportFolderId() : null);
+            await SetDirtyTracker.RefreshTrackedSetsAsync(_db);
             await Task.Run(async () =>
             {
                 await _pkgManager.ImportFilesAsync(filePaths, msg =>

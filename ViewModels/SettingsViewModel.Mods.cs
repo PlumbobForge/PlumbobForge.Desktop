@@ -170,6 +170,6 @@ public partial class SettingsViewModel
     {
         var library = _serviceProvider.GetService<ContentManagerViewModel>();
         if (library == null) return;
-        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(library.LoadDataAsync);
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => library.LoadDataAsync());
     }
 }

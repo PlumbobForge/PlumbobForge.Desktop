@@ -111,6 +111,7 @@ public partial class ContentManagerViewModel
                 meta.Enabled = item.Entity.Enabled;
                 if (meta.SetsEntityId.HasValue)
                 {
+                    await SetDirtyTracker.RefreshTrackedSetsAsync(_db);
                     var set = await _db.SetsEntities.Include(s => s.MetaEntities).FirstOrDefaultAsync(s => s.Id == meta.SetsEntityId.Value);
                     if (set != null)
                     {
@@ -300,6 +301,7 @@ public partial class ContentManagerViewModel
             meta.CompleteFileName = item.Entity.CompleteFileName;
             if (meta.SetsEntityId.HasValue)
             {
+                await SetDirtyTracker.RefreshTrackedSetsAsync(_db);
                 var set = await _db.SetsEntities.Include(s => s.MetaEntities).FirstOrDefaultAsync(s => s.Id == meta.SetsEntityId.Value);
                 if (set != null)
                 {
@@ -376,7 +378,7 @@ public partial class ContentManagerViewModel
         {
             // A Mods file goes to the Recycle Bin.
             await DeleteModsItemsAsync(new List<ItemViewModel> { item });
-            await LoadDataAsync();
+            await LoadDataAsync(quiet: true);
             return;
         }
 
@@ -450,17 +452,12 @@ public partial class ContentManagerViewModel
             }
         }
 
-        // The merged cache still holds a deleted library item until its set is rebuilt.
-        if (!item.Entity.IsVaultManaged && item.Entity.SetsEntityId.HasValue)
-        {
-            var set = await _db.SetsEntities.FindAsync(item.Entity.SetsEntityId.Value);
-            if (set != null) set.Dirty = true;
-        }
-
         Items.Remove(item);
         FilteredItems.Remove(item);
 
         await SaveDeletionsAsync();
+        // The merged cache still holds a deleted library item until its set is rebuilt.
+        if (!item.Entity.IsVaultManaged && item.Entity.SetsEntityId is long setId) await SetDirtyTracker.MarkDirtyAsync(_db, new[] { setId });
         if (!item.Entity.IsVaultManaged) await DeployLibraryItemsInVaultModeAsync();
         RecalculateSetCounts();
         UpdateSelectionState();
@@ -596,6 +593,7 @@ public partial class ContentManagerViewModel
 
         if (defaultItems.Count > 0)
         {
+            var toggledSetIds = new HashSet<long>();
             foreach (var item in defaultItems)
             {
                 item.Entity.Enabled = targetState;
@@ -603,20 +601,18 @@ public partial class ContentManagerViewModel
                 if (meta != null)
                 {
                     meta.Enabled = targetState;
-                    if (meta.SetsEntityId.HasValue)
-                    {
-                        var set = await _db.SetsEntities.FindAsync(meta.SetsEntityId.Value);
-                        if (set != null) set.Dirty = true;
-                    }
+                    if (meta.SetsEntityId.HasValue) toggledSetIds.Add(meta.SetsEntityId.Value);
                 }
                 item.NotifyEntityChanged();
             }
 
             await _db.SaveChangesAsync();
+            await SetDirtyTracker.MarkDirtyAsync(_db, toggledSetIds);
             await DeployLibraryItemsInVaultModeAsync();
         }
 
         DeselectAll();
+        NotifyDirtyStateChanged();
         if (changedItems.Count > 0)
         {
             // Undo toggles back only what this changed; those are all in the new state now.
@@ -810,7 +806,7 @@ public partial class ContentManagerViewModel
             // Unsaved removals would otherwise go out with the next unrelated save.
             _db.ChangeTracker.Clear();
             await DialogHelper.ShowErrorAsync("Delete Error", $"Some items could not be deleted: {ex.Message}");
-            await LoadDataAsync();
+            await LoadDataAsync(quiet: true);
         }
     }
 
@@ -851,15 +847,16 @@ public partial class ContentManagerViewModel
             await DeleteModsItemsAsync(modsSelected);
             if (selected.Count == 0)
             {
-                await LoadDataAsync();
+                await LoadDataAsync(quiet: true);
                 return;
             }
         }
 
+        // Vault items leave their shard straight away; only library items wait for a rebuild.
         var setIdsToDirty = new HashSet<long>();
         foreach (var item in selected)
         {
-            if (item.Entity.SetsEntityId.HasValue)
+            if (item.Entity.SetsEntityId.HasValue && !item.Entity.IsVaultManaged)
             {
                 setIdsToDirty.Add(item.Entity.SetsEntityId.Value);
             }
@@ -954,8 +951,7 @@ public partial class ContentManagerViewModel
         }
 
         await SaveDeletionsAsync();
-        await PlumbobForge.Backend.Services.SetDirtyTracker.UpdateDirtyStatesForSetsAsync(_db, setIdsToDirty);
-        await SaveDeletionsAsync();
+        await SetDirtyTracker.MarkDirtyAsync(_db, setIdsToDirty);
         if (defaultItems.Count > 0) await DeployLibraryItemsInVaultModeAsync();
         RecalculateSetCounts();
         DeselectAll();

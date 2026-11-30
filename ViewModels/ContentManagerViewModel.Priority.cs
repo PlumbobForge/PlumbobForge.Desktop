@@ -27,8 +27,7 @@ public partial class ContentManagerViewModel
             if (isStatic)
             {
                 // Every set's items may sit in a different bundle now; the usual rebuild prompt takes it from here.
-                foreach (var set in await _db.SetsEntities.ToListAsync()) set.Dirty = true;
-                await _db.SaveChangesAsync();
+                await SetDirtyTracker.MarkAllDirtyAsync(_db);
                 LastPriorityApplyForTests = "static";
                 if (opts?.AutoRebuildStaticCache == true)
                 {
