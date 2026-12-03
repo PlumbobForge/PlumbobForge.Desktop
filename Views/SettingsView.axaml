@@ -1114,6 +1114,19 @@
                                               FontSize="12.5"
                                               Cursor="Hand"/>
                                     <TextBlock Text="{loc:Loc 'settings.mods.support_desc'}" Classes="form-helper" Margin="28,-2,0,0"/>
+
+                                    <!-- Merge the Mods folder per creator (Library storage only) -->
+                                    <StackPanel Spacing="6" Margin="28,6,0,0" IsVisible="{Binding EnableModsFolder}">
+                                        <CheckBox IsChecked="{Binding MergeModsByCreator, Mode=TwoWay}"
+                                                  Content="{loc:Loc 'settings.mods.merge_by_creator'}"
+                                                  FontWeight="Medium"
+                                                  FontSize="12.5"
+                                                  IsEnabled="{Binding CanChangeMergeModsByCreator}"
+                                                  Cursor="Hand"/>
+                                        <TextBlock Text="{loc:Loc 'settings.mods.merge_by_creator_desc'}" Classes="form-helper" Margin="28,-2,0,0"/>
+                                        <TextBlock Text="{loc:Loc 'settings.mods.merge_by_creator_vault'}" Classes="form-helper" Margin="28,0,0,0"
+                                                   FontStyle="Italic" IsVisible="{Binding IsVaultStorage}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
                         </Border>

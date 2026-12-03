@@ -18,23 +18,31 @@ public partial class SettingsViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLibraryStorage))]
     [NotifyPropertyChangedFor(nameof(IsVaultStorage))]
+    [NotifyPropertyChangedFor(nameof(CanChangeMergeModsByCreator))]
     private bool _isModsOnly;
 
     [ObservableProperty]
     private bool _enableModsFolder;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChangeMergeModsByCreator))]
     private bool _isChangingModsSupport;
+
+    // Merge the Mods folder per creator (Library storage only).
+    [ObservableProperty]
+    private bool _mergeModsByCreator;
 
     private bool _suppressModsToggleHandler;
 
     public bool IsLibraryStorage => !IsModsOnly && !EnableSingleSourceVault;
     public bool IsVaultStorage => !IsModsOnly && EnableSingleSourceVault;
+    public bool CanChangeMergeModsByCreator => IsLibraryStorage && !IsChangingModsSupport;
 
     partial void OnEnableSingleSourceVaultChanged(bool oldValue, bool newValue)
     {
         OnPropertyChanged(nameof(IsLibraryStorage));
         OnPropertyChanged(nameof(IsVaultStorage));
+        OnPropertyChanged(nameof(CanChangeMergeModsByCreator));
     }
 
     private void LoadModsOptions()
@@ -44,6 +52,7 @@ public partial class SettingsViewModel
         {
             IsModsOnly = _options.ModsOnly;
             EnableModsFolder = _options.EnableModsFolder || _options.ModsOnly;
+            MergeModsByCreator = _options.MergeModsByCreator;
         }
         finally
         {
@@ -55,6 +64,48 @@ public partial class SettingsViewModel
     {
         if (_isInitializing || _suppressModsToggleHandler) return;
         _ = SetModsSupportAsync(value, IsModsOnly);
+    }
+
+    partial void OnMergeModsByCreatorChanged(bool value)
+    {
+        if (_isInitializing || _suppressModsToggleHandler) return;
+        _ = SetMergeModsByCreatorAsync(value);
+    }
+
+    // Saves the choice and syncs the cache: on, each creator folder is merged into its own bundle; off, every merged
+    // file loads on its own again and the bundles are deleted.
+    public async Task SetMergeModsByCreatorAsync(bool enabled)
+    {
+        foreach (var o in new[] { _options, _serviceProvider.GetService<IOptionsMonitor<PlumbobForgeOptions>>()?.CurrentValue })
+        {
+            if (o != null) o.MergeModsByCreator = enabled;
+        }
+        await AppSettingsService.SaveOptionsAsync(_options);
+
+        IsChangingModsSupport = true;
+        try
+        {
+            var problems = new System.Collections.Generic.List<string>();
+            await Task.Run(async () =>
+            {
+                using var scope = _serviceProvider.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<CacheBuilderService>().SyncToSims3Async(message =>
+                {
+                    if (message.Contains("could not", StringComparison.OrdinalIgnoreCase)) problems.Add(message);
+                });
+            });
+            if (problems.Count > 0) ShowStatus(problems[0], isError: true);
+            else ShowStatus(LocalizationManager.Instance.GetString(enabled ? "settings.mods.merge_on" : "settings.mods.merge_off"), isError: false);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("Changing the Mods merge per creator failed", ex, "SettingsViewModel");
+            ShowStatus(LocalizationManager.Instance.GetString("settings.mods.error", ex.Message), isError: true);
+        }
+        finally
+        {
+            IsChangingModsSupport = false;
+        }
     }
 
     // Saves the choice, flips the process-wide switch and brings the Mods folder in line: turning support on scans it

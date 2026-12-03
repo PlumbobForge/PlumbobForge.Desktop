@@ -647,6 +647,11 @@
                          "vault_btn_desc":  "Store your CC once in the vault, which the game reads directly. Your Mods folder stays managed.",
                          "library_on":  "Library mode is on.",
                          "vault_on":  "Vault mode is on.",
+                         "merge_by_creator":  "Merge my Mods folder per creator",
+                         "merge_by_creator_desc":  "Each creator folder (for example Mods\\Packages\\Arro, with its sub-folders) becomes one package in the cache, so the game loads fewer files. Creators are never merged together, so a conflict still points at one creator. Files straight in Packages or Overrides stay as they are. While merged, a file is renamed to .merged; turning this off puts every file back.",
+                         "merge_by_creator_vault":  "Library storage only: in Vault mode the Mods files load as they are.",
+                         "merge_on":  "The Mods folder is merged per creator.",
+                         "merge_off":  "The Mods files load on their own again.",
                          "release_failed":  "{0} Mods file(s) could not be turned back on. Close the game and try again.",
                          "error":  "Something went wrong: {0}"
                      },
